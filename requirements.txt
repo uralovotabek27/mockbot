@@ -1,0 +1,7 @@
+aiogram
+python-dotenv
+sqlalchemy
+pandas
+openpyxl
+aiohttp
+psycopg2-binary

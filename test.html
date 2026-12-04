@@ -1,0 +1,358 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Mock Test - Topshirish</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://telegram.org/js/telegram-web-app.js"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
+</head>
+<body class="bg-gray-50 text-gray-900 pb-28">
+    <header class="bg-white border-b sticky top-0 z-50 p-4 flex items-center justify-between shadow-sm">
+        <button type="button" onclick="history.back()" class="w-10 h-10 flex items-center justify-center rounded-xl bg-gray-50 text-gray-600 active:scale-90 transition-all">
+            <i class="fas fa-chevron-left"></i>
+        </button>
+        <div class="text-center">
+            <h1 id="title" class="font-bold text-sm truncate max-w-[200px]">Test yuklanmoqda...</h1>
+            <div id="timer" class="text-red-500 font-black font-mono text-xs tracking-widest uppercase">--:--</div>
+        </div>
+        <div class="w-10"></div>
+    </header>
+
+    <div class="p-4 max-w-md mx-auto">
+        <div id="status-msg" class="hidden mb-4 p-4 rounded-2xl text-sm font-semibold leading-relaxed"></div>
+
+        <form id="test-form" class="space-y-6">
+            <div id="qs-container" class="space-y-4"></div>
+
+            <div id="submit-bar" class="fixed bottom-0 left-0 right-0 p-4 bg-white/95 backdrop-blur-md border-t z-50">
+                <button id="submit-btn" type="submit" class="w-full max-w-md mx-auto block bg-blue-600 hover:bg-blue-700 text-white font-black py-4 rounded-2xl shadow-lg active:scale-95 transition-all uppercase tracking-wider text-sm">
+                    Javoblarni yuborish
+                </button>
+            </div>
+        </form>
+    </div>
+
+    <script>
+        const tg = window.Telegram && window.Telegram.WebApp ? window.Telegram.WebApp : null;
+        if (tg && typeof tg.expand === "function") {
+            tg.expand();
+        }
+
+        const testIdParam = new URLSearchParams(window.location.search).get("id");
+        let timerInterval = null;
+        let isSubmitting = false;
+        let isSubmitted = false;
+
+        function setSubmitBarVisible(visible) {
+            const bar = document.getElementById("submit-bar");
+            if (bar) bar.classList.toggle("hidden", !visible);
+        }
+
+        function setSubmitButtonLoading(loading) {
+            const btn = document.getElementById("submit-btn");
+            if (!btn) return;
+            btn.disabled = loading || isSubmitted;
+            btn.classList.toggle("opacity-60", loading || isSubmitted);
+            btn.textContent = loading ? "Yuborilmoqda..." : (isSubmitted ? "Javoblar yuborilgan" : "Javoblarni yuborish");
+        }
+
+        function showStatus(text, type = "info") {
+            const el = document.getElementById("status-msg");
+            el.classList.remove(
+                "hidden",
+                "bg-emerald-50", "text-emerald-800", "border", "border-emerald-200",
+                "bg-rose-50", "text-rose-800", "border-rose-200",
+                "bg-blue-50", "text-blue-800", "border-blue-200"
+            );
+
+            if (type === "success") {
+                el.classList.add("bg-emerald-50", "text-emerald-800", "border", "border-emerald-200");
+            } else if (type === "error") {
+                el.classList.add("bg-rose-50", "text-rose-800", "border", "border-rose-200");
+            } else {
+                el.classList.add("bg-blue-50", "text-blue-800", "border", "border-blue-200");
+            }
+
+            el.innerHTML = text;
+            el.scrollIntoView({ behavior: "smooth", block: "nearest" });
+        }
+
+        function getTelegramUser() {
+            const u = tg && tg.initDataUnsafe && tg.initDataUnsafe.user ? tg.initDataUnsafe.user : null;
+            if (u && u.id) {
+                const fullName = [u.first_name, u.last_name].filter(Boolean).join(" ").trim() || u.username || "Ishtirokchi";
+                return {
+                    user_id: Number(u.id),
+                    user_name: fullName,
+                    user_handle: u.username || ""
+                };
+            }
+
+            let fallbackId = localStorage.getItem("mock_guest_user_id");
+            if (!fallbackId) {
+                fallbackId = String(Math.floor(100000000 + Math.random() * 900000000));
+                localStorage.setItem("mock_guest_user_id", fallbackId);
+            }
+
+            return {
+                user_id: Number(fallbackId),
+                user_name: "Web Ishtirokchi",
+                user_handle: ""
+            };
+        }
+
+        async function resolveTestId() {
+            if (testIdParam) return testIdParam;
+
+            const r = await fetch("/api/tests/active");
+            const rawText = await r.text();
+            let rawData = {};
+            try {
+                rawData = JSON.parse(rawText);
+            } catch (_) {
+                throw new Error(`Faol testlar ro'yxatini o'qishda xato (${r.status})`);
+            }
+
+            const list = Array.isArray(rawData) ? rawData : (Array.isArray(rawData.tests) ? rawData.tests : []);
+            if (!r.ok || list.length === 0) {
+                return null;
+            }
+            return list[0].id;
+        }
+
+        function renderQuestions(questions) {
+            const container = document.getElementById("qs-container");
+            if (!Array.isArray(questions) || questions.length === 0) {
+                container.innerHTML = "";
+                setSubmitBarVisible(false);
+                showStatus("Bu testda hali savollar kiritilmagan.", "info");
+                return;
+            }
+
+            setSubmitBarVisible(true);
+            container.innerHTML = questions.map(q => {
+                const qNum = Number(q.number);
+                const isChoice = q.qtype === "choice" || !q.qtype;
+                const defaultOpts = (qNum >= 33 && qNum <= 35)
+                    ? ["A", "B", "C", "D", "E", "F"]
+                    : ["A", "B", "C", "D"];
+                const opts = Array.isArray(q.options) && q.options.length ? q.options : defaultOpts;
+                const gridCols = opts.length >= 6 ? "grid-cols-3 sm:grid-cols-6" : "grid-cols-4";
+
+                return `
+                    <div class="bg-white p-5 rounded-2xl shadow-sm border border-gray-100">
+                        <div class="flex items-center gap-2 mb-4">
+                            <span class="w-6 h-6 bg-blue-50 text-blue-600 rounded-lg flex items-center justify-center text-[10px] font-black">${qNum}</span>
+                            <span class="font-bold text-gray-700">${qNum}-Savol</span>
+                        </div>
+                        ${isChoice ? `
+                            <div class="grid ${gridCols} gap-2.5">
+                                ${opts.map(opt => `
+                                    <label class="relative group cursor-pointer">
+                                        <input type="radio" name="q${qNum}" value="${opt}" class="hidden peer">
+                                        <div class="py-3 text-center rounded-xl border-2 border-gray-100 bg-gray-50 font-bold text-gray-500 peer-checked:border-blue-500 peer-checked:bg-blue-50 peer-checked:text-blue-600 transition-all active:scale-90">
+                                            ${opt}
+                                        </div>
+                                    </label>
+                                `).join("")}
+                            </div>
+                        ` : `
+                            <div class="grid grid-cols-1 gap-3">
+                                <div class="relative">
+                                    <span class="absolute left-3 top-2 text-[8px] font-black text-gray-400 uppercase">a qism</span>
+                                    <input name="q${qNum}_a" placeholder="..." class="w-full border-2 border-gray-100 rounded-xl p-3 pt-5 font-bold text-gray-700 outline-none focus:border-blue-500 bg-gray-50 focus:bg-white transition-all">
+                                </div>
+                                <div class="relative">
+                                    <span class="absolute left-3 top-2 text-[8px] font-black text-gray-400 uppercase">b qism</span>
+                                    <input name="q${qNum}_b" placeholder="..." class="w-full border-2 border-gray-100 rounded-xl p-3 pt-5 font-bold text-gray-700 outline-none focus:border-blue-500 bg-gray-50 focus:bg-white transition-all">
+                                </div>
+                            </div>
+                        `}
+                    </div>
+                `;
+            }).join("");
+        }
+
+        async function loadTest() {
+            setSubmitBarVisible(false);
+            try {
+                const targetId = await resolveTestId();
+                if (!targetId) {
+                    document.getElementById("title").textContent = "Faol test yo'q";
+                    showStatus("Hozircha faol test mavjud emas. Admin paneldan test yarating yoki faollashtiring.", "info");
+                    return;
+                }
+
+                const r = await fetch(`/api/test/${encodeURIComponent(targetId)}`);
+                const rawText = await r.text();
+                let d = {};
+                try {
+                    d = JSON.parse(rawText);
+                } catch (_) {
+                    document.getElementById("title").textContent = "Xatolik";
+                    showStatus(`Testni o'qishda xato (${r.status}): ${rawText.slice(0, 180)}`, "error");
+                    return;
+                }
+
+                if (!r.ok || !d || !Array.isArray(d.questions)) {
+                    document.getElementById("title").textContent = "Test topilmadi";
+                    showStatus(d.error || "Test savollari yuklanmadi.", "error");
+                    return;
+                }
+
+                document.getElementById("title").textContent = d.name || "Mock Test";
+                window.__questions = d.questions;
+                window.__activeTestId = Number.isNaN(Number(targetId)) ? targetId : Number(targetId);
+
+                renderQuestions(d.questions);
+                if (d.questions.length > 0) {
+                    startTimer(d.time || 60);
+                }
+            } catch (err) {
+                document.getElementById("title").textContent = "Xatolik";
+                showStatus("Testni yuklashda xatolik: " + err.message, "error");
+            }
+        }
+
+        function startTimer(min) {
+            if (timerInterval) clearInterval(timerInterval);
+            let sec = Math.max(0, Number(min || 60)) * 60;
+            const el = document.getElementById("timer");
+
+            function tick() {
+                if (isSubmitted) {
+                    clearInterval(timerInterval);
+                    return;
+                }
+                const safeSec = Math.max(0, sec);
+                const m = Math.floor(safeSec / 60);
+                const s = safeSec % 60;
+                el.textContent = `${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
+
+                if (sec <= 0) {
+                    clearInterval(timerInterval);
+                    submit(true);
+                    return;
+                }
+                sec--;
+            }
+
+            tick();
+            timerInterval = setInterval(tick, 1000);
+        }
+
+        function collectAnswers() {
+            const fd = new FormData(document.getElementById("test-form"));
+            const answers = {};
+
+            (window.__questions || []).forEach(q => {
+                const qNum = Number(q.number);
+                const isChoice = q.qtype === "choice" || !q.qtype;
+                if (isChoice) {
+                    answers[String(qNum)] = String(fd.get("q" + qNum) || "").trim();
+                } else {
+                    answers[String(qNum)] = {
+                        a: String(fd.get("q" + qNum + "_a") || "").trim(),
+                        b: String(fd.get("q" + qNum + "_b") || "").trim()
+                    };
+                }
+            });
+
+            return answers;
+        }
+
+        async function submit(autoSubmitted = false) {
+            if (isSubmitting || isSubmitted) return;
+            isSubmitting = true;
+            setSubmitButtonLoading(true);
+
+            const answers = collectAnswers();
+            const userInfo = getTelegramUser();
+
+            try {
+                const r = await fetch("/api/submit", {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({
+                        test_id: window.__activeTestId,
+                        user_id: userInfo.user_id,
+                        user_name: userInfo.user_name,
+                        user_handle: userInfo.user_handle,
+                        answers: answers,
+                        auto_submitted: Boolean(autoSubmitted)
+                    })
+                });
+
+                const rawText = await r.text();
+                let result = {};
+                try {
+                    result = JSON.parse(rawText);
+                } catch (_) {
+                    showStatus(`Server kutilmagan javob qaytardi (HTTP ${r.status}): ${rawText.slice(0, 180)}`, "error");
+                    isSubmitting = false;
+                    setSubmitButtonLoading(false);
+                    return;
+                }
+
+                if (r.ok && result.ok) {
+                    isSubmitted = true;
+                    isSubmitting = false;
+                    if (timerInterval) clearInterval(timerInterval);
+                    setSubmitButtonLoading(false);
+
+                    const rawScoreText = (result.raw_score !== undefined && result.total !== undefined)
+                        ? `Xom ball: <b>${result.raw_score}/${result.total}</b> • `
+                        : "";
+                    const scaleText = (result.scale_score !== undefined)
+                        ? `Rash: <b>${result.scale_score}</b> • `
+                        : "";
+                    const levelText = (result.level !== undefined)
+                        ? `Daraja: <b>${result.level}</b>`
+                        : "";
+
+                    showStatus(
+                        `Javoblaringiz qabul qilindi!<br>${rawScoreText}${scaleText}${levelText}`,
+                        "success"
+                    );
+
+                    if (tg && typeof tg.sendData === "function") {
+                        try {
+                            tg.sendData(JSON.stringify({
+                                test_id: window.__activeTestId,
+                                answers: answers
+                            }));
+                        } catch (_) {}
+                    }
+                    return;
+                }
+
+                if (r.status === 409) {
+                    isSubmitted = true;
+                    isSubmitting = false;
+                    if (timerInterval) clearInterval(timerInterval);
+                    setSubmitButtonLoading(false);
+                    showStatus(result.message || "Siz bu testni allaqachon topshirgansiz!", "error");
+                    return;
+                }
+
+                showStatus(result.message || result.error || `Javob yuborishda xatolik (HTTP ${r.status}).`, "error");
+                isSubmitting = false;
+                setSubmitButtonLoading(false);
+            } catch (err) {
+                showStatus("Server bilan aloqa uzildi: " + err.message, "error");
+                isSubmitting = false;
+                setSubmitButtonLoading(false);
+            }
+        }
+
+        document.getElementById("test-form").addEventListener("submit", e => {
+            e.preventDefault();
+            submit(false);
+        });
+
+        loadTest();
+    </script>
+</body>
+</html>

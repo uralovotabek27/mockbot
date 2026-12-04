@@ -1,0 +1,1594 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Mock Test — O'quvchi Kabineti</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://telegram.org/js/telegram-web-app.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <style>
+        body {
+            background-color: #f1f5f9;
+            font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+            -webkit-tap-highlight-color: transparent;
+        }
+        .tab-panel { display: none; }
+        .tab-panel.active { display: block; animation: fadeIn 0.22s ease-out; }
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(6px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+        .nav-tab.active {
+            background-color: #eef2ff;
+            color: #4f46e5;
+            border: 1.5px solid #1e293b;
+            border-radius: 14px;
+        }
+        .nav-tab.active .nav-label {
+            color: #4f46e5;
+            font-weight: 800;
+        }
+        .filter-pill.active {
+            background-color: #eef2ff;
+            color: #4f46e5;
+            border-color: #4f46e5;
+            font-weight: 800;
+        }
+    </style>
+</head>
+<body class="min-h-screen text-slate-900 pb-12">
+    <!-- Muvaffaqiyatli saqlandi toast -->
+    <div id="save-toast" class="fixed top-20 left-1/2 -translate-x-1/2 z-[60] hidden pointer-events-none transition-all">
+        <div class="bg-emerald-600 text-white text-xs sm:text-sm font-extrabold px-4 py-2.5 rounded-2xl shadow-lg flex items-center gap-2">
+            <span>✓</span>
+            <span id="save-toast-text">Muvaffaqiyatli saqlandi</span>
+        </div>
+    </div>
+
+    <div class="max-w-2xl mx-auto min-h-screen bg-[#f4f6fb] shadow-sm">
+        <!-- Top Header -->
+        <header class="bg-[#566cf7] text-white px-4 py-3.5 flex items-center justify-between sticky top-0 z-40 shadow-sm">
+            <div class="flex items-center gap-3 min-w-0">
+                <div id="user-avatar" class="w-10 h-10 rounded-full bg-white/25 flex items-center justify-center font-extrabold text-base shrink-0">
+                    O
+                </div>
+                <div class="truncate">
+                    <div id="user-name" class="font-bold text-sm sm:text-base leading-tight truncate">Foydalanuvchi</div>
+                    <div id="user-sub" class="text-[11px] text-indigo-100 truncate">Tizim faol</div>
+                </div>
+            </div>
+            <button id="exit-btn" type="button" onclick="handleExit()" class="bg-white/20 hover:bg-white/30 active:scale-95 transition px-3.5 py-1.5 rounded-xl text-xs font-bold shrink-0">
+                Chiqish
+            </button>
+        </header>
+
+        <!-- 4 Tabs Bar -->
+        <nav class="bg-white border-b border-slate-200 px-2 py-2 grid grid-cols-4 gap-1 sticky top-[68px] z-30">
+            <button type="button" id="tab-tests" onclick="switchTab('tests')" class="nav-tab active flex flex-col items-center justify-center py-1.5 px-1 transition">
+                <span class="text-lg leading-none mb-1">📋</span>
+                <span class="nav-label text-[11px] font-semibold text-slate-700">Testlar</span>
+            </button>
+            <button type="button" id="tab-monitoring" onclick="switchTab('monitoring')" class="nav-tab flex flex-col items-center justify-center py-1.5 px-1 transition">
+                <span class="text-lg leading-none mb-1">📊</span>
+                <span class="nav-label text-[11px] font-semibold text-slate-500">Monitoring</span>
+            </button>
+            <button type="button" id="tab-preview" onclick="switchTab('preview')" class="nav-tab flex flex-col items-center justify-center py-1.5 px-1 transition">
+                <span class="text-lg leading-none mb-1">📄</span>
+                <span class="nav-label text-[11px] font-semibold text-slate-500">Test ko'rish</span>
+            </button>
+            <button type="button" id="tab-stats" onclick="switchTab('stats')" class="nav-tab flex flex-col items-center justify-center py-1.5 px-1 transition">
+                <span class="text-lg leading-none mb-1">📈</span>
+                <span class="nav-label text-[11px] font-semibold text-slate-500">Statistika</span>
+            </button>
+        </nav>
+
+        <!-- 1. TESTLAR -->
+        <section id="panel-tests" class="tab-panel active p-4 sm:p-5">
+            <div class="flex items-center justify-between mb-4">
+                <h2 class="text-lg font-extrabold text-slate-900">Faol Testlar</h2>
+                <button type="button" onclick="loadTests()" class="text-xs font-bold text-indigo-600 bg-indigo-50 hover:bg-indigo-100 px-3 py-1.5 rounded-lg transition">
+                    Yangilash
+                </button>
+            </div>
+            <div id="active-tests-list" class="space-y-4">
+                <div class="bg-white rounded-2xl p-6 text-center text-slate-400 text-sm font-medium border border-slate-100">
+                    Testlar yuklanmoqda...
+                </div>
+            </div>
+        </section>
+
+        <!-- 2. MONITORING (Mening Natijalarim) -->
+        <section id="panel-monitoring" class="tab-panel p-4 sm:p-5">
+            <div class="flex items-center justify-between mb-4">
+                <h2 class="text-lg font-extrabold text-slate-900">Mening Natijalarim</h2>
+                <span id="results-count-badge" class="text-xs font-bold text-slate-500 bg-white px-2.5 py-1 rounded-lg border border-slate-200">0 ta</span>
+            </div>
+            <div id="my-results-list" class="space-y-4">
+                <div class="bg-white rounded-2xl p-6 text-center text-slate-400 text-sm font-medium border border-slate-100">
+                    Natijalar yuklanmoqda...
+                </div>
+            </div>
+        </section>
+
+        <!-- 3. TEST KO'RISH -->
+        <section id="panel-preview" class="tab-panel p-4 sm:p-5">
+            <div class="bg-white rounded-2xl p-5 sm:p-6 border border-slate-100 shadow-sm space-y-4">
+                <div>
+                    <div class="flex items-center gap-2 mb-1.5">
+                        <span class="text-xl">📄</span>
+                        <h2 class="text-lg font-extrabold text-slate-900">Test Ko'rish</h2>
+                    </div>
+                    <p class="text-xs sm:text-sm text-slate-500 leading-relaxed">
+                        Yuklangan test fayllari belgilangan vaqt kelgach ochiladi — ularni yuklab olishingiz mumkin.
+                    </p>
+                </div>
+
+                <div id="preview-files-section" class="space-y-2.5">
+                    <div class="text-center text-slate-400 text-sm font-medium py-6">
+                        Hozircha yuklangan fayllar mavjud emas
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- 4. STATISTIKA (Faqat Mock Testlar) -->
+        <section id="panel-stats" class="tab-panel p-4 sm:p-5 space-y-5">
+            <!-- 4 KPI Cards -->
+            <div class="grid grid-cols-2 gap-3.5">
+                <div class="bg-[#eceeff] rounded-2xl p-5 text-center border border-indigo-100">
+                    <div class="text-2xl mb-1.5">📋</div>
+                    <div id="k-total" class="text-3xl font-black text-indigo-700 leading-none mb-1.5">0</div>
+                    <div class="text-xs font-bold text-indigo-600">Jami testlar</div>
+                </div>
+                <div class="bg-[#e3fceb] rounded-2xl p-5 text-center border border-emerald-100">
+                    <div class="text-2xl mb-1.5">✅</div>
+                    <div id="k-done" class="text-3xl font-black text-emerald-600 leading-none mb-1.5">0</div>
+                    <div class="text-xs font-bold text-emerald-600">Topshirilgan</div>
+                </div>
+                <div class="bg-[#fde8ea] rounded-2xl p-5 text-center border border-rose-100">
+                    <div class="text-2xl mb-1.5">❌</div>
+                    <div id="k-missed" class="text-3xl font-black text-rose-500 leading-none mb-1.5">0</div>
+                    <div class="text-xs font-bold text-rose-500">O'tkazilgan</div>
+                </div>
+                <div class="bg-[#fdf4d7] rounded-2xl p-5 text-center border border-amber-100">
+                    <div class="text-2xl mb-1.5">📊</div>
+                    <div id="k-avg" class="text-3xl font-black text-amber-600 leading-none mb-1.5">0%</div>
+                    <div class="text-xs font-bold text-amber-600">O'rtacha natija</div>
+                </div>
+            </div>
+
+            <!-- Natijalar dinamikasi -->
+            <div class="bg-white rounded-2xl p-5 border border-slate-100 shadow-sm">
+                <div class="flex items-center gap-2 mb-1">
+                    <span class="text-lg">📈</span>
+                    <h3 class="font-extrabold text-slate-900 text-base">Natijalar dinamikasi</h3>
+                </div>
+                <div id="trend-summary" class="text-xs font-semibold text-slate-500 mb-4">
+                    Birinchi testdan beri: <span class="text-slate-400">ma'lumot yetarli emas</span>
+                </div>
+                <div class="h-48 w-full">
+                    <canvas id="dynamicsChart"></canvas>
+                </div>
+            </div>
+
+            <!-- Test natijalari (ball foizi) -->
+            <div class="bg-white rounded-2xl p-5 border border-slate-100 shadow-sm">
+                <div class="flex items-center gap-2 mb-4">
+                    <span class="text-lg">📊</span>
+                    <h3 class="font-extrabold text-slate-900 text-base">Test natijalari (ball foizi)</h3>
+                </div>
+                <div id="percent-bars" class="space-y-4">
+                    <div class="text-xs text-slate-400 text-center py-4">Hali mock test natijalari yo‘q</div>
+                </div>
+            </div>
+
+            <!-- Barcha testlar jadvali -->
+            <div class="bg-white rounded-2xl p-5 border border-slate-100 shadow-sm overflow-hidden">
+                <div class="flex items-center gap-2 mb-4">
+                    <span class="text-lg">📋</span>
+                    <h3 class="font-extrabold text-slate-900 text-base">Barcha testlar jadvali</h3>
+                </div>
+                <div class="overflow-x-auto">
+                    <table class="w-full text-left border-collapse">
+                        <thead>
+                            <tr class="border-b border-slate-100 text-xs font-bold text-slate-400">
+                                <th class="py-2.5 pr-2">Test</th>
+                                <th class="py-2.5 px-2">Ball</th>
+                                <th class="py-2.5 px-2">Rash</th>
+                                <th class="py-2.5 pl-2 text-right">Holat</th>
+                            </tr>
+                        </thead>
+                        <tbody id="all-tests-tbody" class="divide-y divide-slate-100 text-sm">
+                            <tr>
+                                <td colspan="4" class="py-6 text-center text-xs text-slate-400">Yuklanmoqda...</td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            <!-- Natijalar taqsimoti -->
+            <div class="bg-white rounded-2xl p-5 border border-slate-100 shadow-sm">
+                <div class="flex items-center gap-2 mb-4">
+                    <span class="text-lg">🎯</span>
+                    <h3 class="font-extrabold text-slate-900 text-base">Natijalar taqsimoti</h3>
+                </div>
+                <div class="flex items-center gap-6">
+                    <div class="relative w-28 h-28 shrink-0">
+                        <canvas id="donutChart"></canvas>
+                        <div class="absolute inset-0 flex flex-col items-center justify-center pointer-events-none">
+                            <span id="donut-center-count" class="text-xl font-black text-slate-900 leading-none">0</span>
+                            <span class="text-[11px] font-medium text-slate-400 mt-0.5">test</span>
+                        </div>
+                    </div>
+                    <div class="flex-1 space-y-2.5 text-xs font-bold">
+                        <div class="flex items-center justify-between">
+                            <span class="flex items-center gap-2 text-slate-700">
+                                <span class="w-2.5 h-2.5 rounded-full bg-emerald-500"></span>
+                                🏆 A'lo (85%+)
+                            </span>
+                            <span id="dist-a" class="text-emerald-600 text-sm font-extrabold">0</span>
+                        </div>
+                        <div class="flex items-center justify-between">
+                            <span class="flex items-center gap-2 text-slate-700">
+                                <span class="w-2.5 h-2.5 rounded-full bg-green-500"></span>
+                                🟢 Yaxshi (70-85%)
+                            </span>
+                            <span id="dist-b" class="text-green-600 text-sm font-extrabold">0</span>
+                        </div>
+                        <div class="flex items-center justify-between">
+                            <span class="flex items-center gap-2 text-slate-700">
+                                <span class="w-2.5 h-2.5 rounded-full bg-amber-500"></span>
+                                🟡 Qoniqarli (50-70%)
+                            </span>
+                            <span id="dist-c" class="text-amber-500 text-sm font-extrabold">0</span>
+                        </div>
+                        <div class="flex items-center justify-between">
+                            <span class="flex items-center gap-2 text-slate-700">
+                                <span class="w-2.5 h-2.5 rounded-full bg-rose-500"></span>
+                                🔴 Yomon (&lt;50%)
+                            </span>
+                            <span id="dist-low" class="text-rose-500 text-sm font-extrabold">0</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+    </div>
+
+    <!-- Test Ishlash Modal -->
+    <div id="test-runner-modal" class="fixed inset-0 z-50 hidden bg-slate-900/60 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4">
+        <div class="bg-[#f7f8fc] w-full sm:max-w-xl rounded-t-3xl sm:rounded-3xl max-h-[92vh] flex flex-col shadow-2xl overflow-hidden">
+            <div class="bg-[#566cf7] text-white px-5 py-3.5 flex items-center justify-between shrink-0">
+                <div class="min-w-0">
+                    <h3 id="runner-title" class="font-extrabold text-base truncate">Test</h3>
+                    <p id="runner-meta" class="text-xs text-indigo-100 truncate">Savollar</p>
+                </div>
+                <button type="button" onclick="closeTestRunnerModal()" class="w-8 h-8 rounded-full bg-white/20 hover:bg-white/30 flex items-center justify-center text-white font-bold shrink-0">
+                    ✕
+                </button>
+            </div>
+            <div id="runner-questions-body" class="p-4 overflow-y-auto space-y-3 text-xs"></div>
+            <div class="bg-white px-5 py-3.5 border-t border-slate-100 flex items-center justify-end gap-2.5 shrink-0">
+                <button type="button" onclick="closeTestRunnerModal()" class="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs">
+                    Bekor qilish
+                </button>
+                <button type="button" onclick="submitRunnerAnswers()" class="px-5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-extrabold text-xs shadow-xs">
+                    Saqlash
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Xatolarni Ko'rish Modal -->
+    <div id="mistakes-modal" class="fixed inset-0 z-50 hidden bg-slate-900/50 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4">
+        <div class="bg-[#f7f8fc] w-full sm:max-w-lg rounded-t-3xl sm:rounded-3xl max-h-[90vh] flex flex-col shadow-2xl overflow-hidden">
+            <div class="bg-white px-5 py-3.5 border-b border-slate-100 flex items-center justify-between shrink-0">
+                <div class="min-w-0">
+                    <h3 id="modal-test-title" class="font-extrabold text-slate-900 text-base truncate">Test tahlili</h3>
+                    <p id="modal-test-sub" class="text-xs text-slate-400 truncate">Javoblar natijasi</p>
+                </div>
+                <button type="button" onclick="closeMistakesModal()" class="w-8 h-8 rounded-full bg-slate-100 hover:bg-slate-200 flex items-center justify-center text-slate-600 font-bold shrink-0">
+                    ✕
+                </button>
+            </div>
+
+            <div id="modal-details-body" class="p-4 overflow-y-auto space-y-3.5 text-xs"></div>
+        </div>
+    </div>
+
+    <script>
+        const STORAGE_KEY_MOCK_TESTS = "mock_admin_scheduled_tests_v1";
+        const STORAGE_KEY_SINOV_TESTS = "mock_admin_sinov_tests_v1";
+        const STORAGE_KEY_MANUAL_RESULTS = "mock_admin_manual_results_v1";
+        const STORAGE_KEY_PREVIEW_FILES = "mock_admin_preview_files_v1";
+        const STORAGE_KEY_STUDENT_RESULTS = "mock_student_submitted_results_v1";
+
+        const tg = window.Telegram && window.Telegram.WebApp ? window.Telegram.WebApp : null;
+        if (tg) {
+            try { tg.expand(); } catch (_) {}
+            try { tg.setHeaderColor('#566cf7'); } catch (_) {}
+        }
+
+        function escapeHtml(str) {
+            return String(str ?? '')
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;');
+        }
+
+        function readStorageArray(key) {
+            try {
+                const raw = localStorage.getItem(key);
+                const parsed = raw ? JSON.parse(raw) : [];
+                return Array.isArray(parsed) ? parsed : [];
+            } catch (_) {
+                return [];
+            }
+        }
+
+        function writeStorageArray(key, arr) {
+            try {
+                localStorage.setItem(key, JSON.stringify(Array.isArray(arr) ? arr : []));
+            } catch (_) {}
+        }
+
+        function showSavedToast(msg = 'Muvaffaqiyatli saqlandi') {
+            const toast = document.getElementById('save-toast');
+            const textEl = document.getElementById('save-toast-text');
+            if (!toast || !textEl) return;
+            textEl.textContent = msg;
+            toast.classList.remove('hidden');
+            clearTimeout(window.__saveToastTimer);
+            window.__saveToastTimer = setTimeout(() => {
+                toast.classList.add('hidden');
+            }, 2600);
+        }
+
+        function getCurrentUser() {
+            const u = tg && tg.initDataUnsafe && tg.initDataUnsafe.user ? tg.initDataUnsafe.user : null;
+            if (u && u.id) {
+                const fullName = [u.first_name, u.last_name].filter(Boolean).join(' ').trim() || u.username || 'Foydalanuvchi';
+                return {
+                    id: Number(u.id),
+                    name: fullName,
+                    username: u.username ? '@' + u.username : 'Telegram foydalanuvchi'
+                };
+            }
+            let guestId = localStorage.getItem('mock_guest_user_id');
+            if (!guestId) {
+                guestId = String(Math.floor(100000000 + Math.random() * 900000000));
+                localStorage.setItem('mock_guest_user_id', guestId);
+            }
+            return {
+                id: Number(guestId),
+                name: 'Web Ishtirokchi',
+                username: 'Mehmon sessiya'
+            };
+        }
+
+        const currentUser = getCurrentUser();
+        let cachedResults = [];
+        let cachedTests = [];
+        let cachedPreviewFiles = [];
+        let dynChart = null;
+        let donutChartObj = null;
+        let activeModalResultIdx = 0;
+        let activeModalFilter = 'all';
+        let activeRunnerTest = null;
+
+        document.getElementById('user-name').textContent = currentUser.name;
+        document.getElementById('user-sub').textContent = currentUser.username;
+        document.getElementById('user-avatar').textContent = (currentUser.name || 'O')[0].toUpperCase();
+
+        function handleExit() {
+            if (tg && typeof tg.close === 'function') {
+                try { tg.close(); return; } catch (_) {}
+            }
+            window.location.href = '/';
+        }
+
+        function switchTab(tabName) {
+            document.querySelectorAll('.tab-panel').forEach(p => p.classList.remove('active'));
+            document.querySelectorAll('.nav-tab').forEach(b => {
+                b.classList.remove('active');
+                const lbl = b.querySelector('.nav-label');
+                if (lbl) {
+                    lbl.classList.remove('text-indigo-600', 'font-extrabold');
+                    lbl.classList.add('text-slate-500', 'font-semibold');
+                }
+            });
+
+            document.getElementById(`panel-${tabName}`).classList.add('active');
+            const activeBtn = document.getElementById(`tab-${tabName}`);
+            activeBtn.classList.add('active');
+            const activeLbl = activeBtn.querySelector('.nav-label');
+            if (activeLbl) {
+                activeLbl.classList.remove('text-slate-500', 'font-semibold');
+                activeLbl.classList.add('text-indigo-600', 'font-extrabold');
+            }
+
+            if (tabName === 'tests') loadTests();
+            if (tabName === 'monitoring') loadMonitoring();
+            if (tabName === 'preview') loadPreview();
+            if (tabName === 'stats') loadStatistics();
+        }
+
+        function levelBadgeClass(lvl) {
+            if (!lvl || lvl === 'NC') return 'bg-rose-100 text-rose-600';
+            if (lvl === 'A+' || lvl === 'A') return 'bg-emerald-100 text-emerald-700';
+            if (lvl === 'B+' || lvl === 'B') return 'bg-indigo-100 text-indigo-700';
+            return 'bg-amber-100 text-amber-700';
+        }
+
+        function barColorClass(pct) {
+            if (pct >= 70) return 'bg-emerald-500';
+            if (pct >= 50) return 'bg-amber-500';
+            return 'bg-rose-500';
+        }
+
+        function scoreTextColorClass(pct) {
+            if (pct >= 70) return 'text-emerald-600';
+            if (pct >= 50) return 'text-amber-500';
+            return 'text-rose-500';
+        }
+
+        function statusDotColorClass(pct) {
+            if (pct >= 70) return 'bg-emerald-500';
+            if (pct >= 50) return 'bg-amber-400';
+            return 'bg-rose-500';
+        }
+
+        function formatRemainingDuration(diffMs) {
+            const totalSec = Math.max(0, Math.floor(diffMs / 1000));
+            const days = Math.floor(totalSec / 86400);
+            const hours = Math.floor((totalSec % 86400) / 3600);
+            const mins = Math.floor((totalSec % 3600) / 60);
+            const secs = totalSec % 60;
+            const parts = [];
+            if (days > 0) parts.push(`${days} kun`);
+            if (hours > 0) parts.push(`${hours} soat`);
+            if (mins > 0) parts.push(`${mins} daqiqa`);
+            parts.push(`${secs} soniya`);
+            return parts.join(' ');
+        }
+
+        function getTestScheduleInfo(startAtStr, durationMin, endAtStr) {
+            const now = Date.now();
+            const startMs = startAtStr ? new Date(startAtStr).getTime() : NaN;
+            const endAtMs = endAtStr ? new Date(endAtStr).getTime() : NaN;
+            const dur = parseInt(durationMin || '0', 10);
+
+            if (!Number.isNaN(endAtMs) && now > endAtMs) {
+                return {
+                    canStart: false,
+                    isExpired: true,
+                    statusLabel: 'Vaqti tugagan',
+                    badgeClass: 'bg-rose-100 text-rose-600',
+                    countdown: 'Test vaqti yakunlangan'
+                };
+            }
+
+            if (Number.isNaN(startMs)) {
+                return { canStart: true, isExpired: false, statusLabel: 'Faol', badgeClass: 'bg-indigo-50 text-indigo-600', countdown: '' };
+            }
+            if (startMs > now) {
+                return {
+                    canStart: false,
+                    isExpired: false,
+                    statusLabel: 'Boshlanishini kutmoqda',
+                    badgeClass: 'bg-amber-100 text-amber-700',
+                    countdown: `${formatRemainingDuration(startMs - now)} qoldi`
+                };
+            }
+            if (dur > 0) {
+                const endMs = startMs + dur * 60 * 1000;
+                if (now > endMs) {
+                    return {
+                        canStart: false,
+                        isExpired: true,
+                        statusLabel: 'Vaqti tugagan',
+                        badgeClass: 'bg-rose-100 text-rose-600',
+                        countdown: 'Test vaqti yakunlangan'
+                    };
+                }
+            }
+            return { canStart: true, isExpired: false, statusLabel: 'Faol', badgeClass: 'bg-emerald-50 text-emerald-700', countdown: '' };
+        }
+
+        function computeTestEndMs(testObj) {
+            if (!testObj) return NaN;
+            const rawEndAt = testObj.endAt || testObj.end_at || '';
+            const rawStartAt = testObj.startAt || testObj.start_at || '';
+            const rawDur = Number(testObj.durationMin ?? testObj.duration_min ?? testObj.time ?? 0);
+
+            let endMs = rawEndAt ? new Date(rawEndAt).getTime() : NaN;
+            if (Number.isNaN(endMs) && rawStartAt && rawDur > 0) {
+                const startMs = new Date(rawStartAt).getTime();
+                if (!Number.isNaN(startMs)) {
+                    endMs = startMs + rawDur * 60 * 1000;
+                }
+            }
+            return endMs;
+        }
+
+        function getLocalAdminTestsNormalized() {
+            const mocks = readStorageArray(STORAGE_KEY_MOCK_TESTS).map((m, i) => ({
+                id: m.id ?? `mock_${i + 1}`,
+                name: m.title || m.name || 'Mock Test',
+                count: Number(m.count || 45),
+                time: Number(m.durationMin || m.time || 60),
+                startAt: m.startAt || m.start_at || '',
+                endAt: m.endAt || m.end_at || '',
+                durationMin: m.durationMin || m.duration_min || m.time || 60,
+                answers: m.answers || {},
+                pairs: m.pairs || {},
+                kind: 'mock',
+                isActive: m.isActive !== false && m.active !== false
+            }));
+            const sinovs = readStorageArray(STORAGE_KEY_SINOV_TESTS).map((s, i) => ({
+                id: s.id ?? `sinov_${i + 1}`,
+                name: s.title || s.name || 'Sinov Testi',
+                count: Number(s.count || 20),
+                time: Number(s.durationMin || s.time || 30),
+                startAt: s.startAt || s.start_at || '',
+                endAt: s.endAt || s.end_at || '',
+                durationMin: s.durationMin || s.duration_min || s.time || 30,
+                answers: s.answers || {},
+                pairs: {},
+                kind: 'sinov',
+                isActive: s.isActive !== false && s.active !== false
+            }));
+            return [...mocks, ...sinovs].filter(t => t.isActive);
+        }
+
+        function getSinovNameSet() {
+            const names = new Set();
+            readStorageArray(STORAGE_KEY_SINOV_TESTS).forEach(s => {
+                if (s && (s.title || s.name)) {
+                    names.add(String(s.title || s.name).trim().toLowerCase());
+                }
+            });
+            readStorageArray(STORAGE_KEY_MANUAL_RESULTS).forEach(m => {
+                if (m && m.testKind === 'sinov' && m.testTitle) {
+                    names.add(String(m.testTitle).trim().toLowerCase());
+                }
+            });
+            cachedTests.forEach(t => {
+                if (t && t.kind === 'sinov' && t.name) {
+                    names.add(String(t.name).trim().toLowerCase());
+                }
+            });
+            return names;
+        }
+
+        function isMockOnlyTest(testObj) {
+            if (!testObj) return false;
+            if (testObj.kind === 'sinov' || testObj.testKind === 'sinov') return false;
+            const titleKey = String(testObj.name || testObj.title || '').trim().toLowerCase();
+            if (!titleKey) return false;
+            if (getSinovNameSet().has(titleKey)) return false;
+            return true;
+        }
+
+        function isMockOnlyResult(resultObj) {
+            if (!resultObj) return false;
+            if (resultObj.testKind === 'sinov' || resultObj.kind === 'sinov') return false;
+            if (String(resultObj.level || '').toUpperCase() === 'SINOV') return false;
+            const titleKey = String(resultObj.test_name || resultObj.testTitle || '').trim().toLowerCase();
+            if (!titleKey) return false;
+            if (getSinovNameSet().has(titleKey)) return false;
+            return true;
+        }
+
+        function getReviewUnlockStatus(resultItem) {
+            const testTitle = String(resultItem.test_name || '').trim().toLowerCase();
+            const allTests = [...cachedTests, ...getLocalAdminTestsNormalized()];
+            const matchedTest = allTests.find(t => String(t.name || '').trim().toLowerCase() === testTitle);
+
+            const rawEndAt = resultItem.end_at || resultItem.endAt || matchedTest?.endAt || '';
+            const rawStartAt = resultItem.start_at || resultItem.startAt || matchedTest?.startAt || '';
+            const rawDur = Number(
+                resultItem.duration_min ??
+                resultItem.durationMin ??
+                matchedTest?.durationMin ??
+                matchedTest?.time ??
+                0
+            );
+
+            let endMs = rawEndAt ? new Date(rawEndAt).getTime() : NaN;
+            if (Number.isNaN(endMs) && rawStartAt && rawDur > 0) {
+                const startMs = new Date(rawStartAt).getTime();
+                if (!Number.isNaN(startMs)) {
+                    endMs = startMs + rawDur * 60 * 1000;
+                }
+            }
+
+            if (Number.isNaN(endMs)) {
+                return { unlocked: true, remainingText: '', endFormatted: '' };
+            }
+
+            const now = Date.now();
+            if (now >= endMs) {
+                return { unlocked: true, remainingText: '', endFormatted: new Date(endMs).toLocaleString('uz-UZ') };
+            }
+
+            return {
+                unlocked: false,
+                remainingText: formatRemainingDuration(endMs - now),
+                endFormatted: new Date(endMs).toLocaleString('uz-UZ')
+            };
+        }
+
+        function buildAnswerRowsForResult(resultItem) {
+            if (Array.isArray(resultItem.questions_detail) && resultItem.questions_detail.length) {
+                return resultItem.questions_detail.map((q, i) => ({
+                    num: q.number ?? (i + 1),
+                    userAns: q.user_answer ?? q.userAns ?? '—',
+                    correctAns: q.correct_answer ?? q.correctAns ?? '',
+                    isCorrect: Boolean(q.is_correct ?? q.isCorrect)
+                }));
+            }
+
+            const testTitle = (resultItem.test_name || '').trim().toLowerCase();
+            const allTests = [...getLocalAdminTestsNormalized(), ...cachedTests];
+            const matchedTest = allTests.find(t => String(t.name || '').trim().toLowerCase() === testTitle);
+
+            const manualList = readStorageArray(STORAGE_KEY_MANUAL_RESULTS);
+            const uname = (currentUser.name || '').trim().toLowerCase();
+            const matchedManual = manualList.find(m =>
+                String(m.testTitle || '').trim().toLowerCase() === testTitle &&
+                String(m.studentName || '').trim().toLowerCase() === uname
+            );
+
+            const rows = [];
+            const totalQ = Number(resultItem.total || matchedTest?.count || 45);
+            const rawCorrect = Number(resultItem.raw_score ?? matchedManual?.correct ?? 0);
+
+            if (matchedTest && matchedTest.kind === 'sinov') {
+                const keys = matchedTest.answers || {};
+                const uAnsMap = matchedManual?.sinovChoices || resultItem.user_answers || {};
+                for (let q = 1; q <= totalQ; q++) {
+                    const exp = keys[q] ? String(keys[q]).toUpperCase() : '';
+                    const got = uAnsMap[q] ? String(uAnsMap[q]).toUpperCase() : '—';
+                    const isOk = exp ? (got !== '—' && got === exp) : (got !== '—');
+                    rows.push({ num: String(q), userAns: got, correctAns: exp, isCorrect: isOk });
+                }
+                return rows;
+            }
+
+            const choiceKeys = matchedTest?.answers || {};
+            const pairKeys = matchedTest?.pairs || {};
+            const uChoiceMap = matchedManual?.gridChoices || resultItem.user_answers || {};
+            const uPairMap = matchedManual?.gridPairs || resultItem.user_pairs || {};
+
+            for (let q = 1; q <= 35; q++) {
+                const exp = choiceKeys[q] ? String(choiceKeys[q]).toUpperCase() : '';
+                const got = uChoiceMap[q] ? String(uChoiceMap[q]).toUpperCase() : '';
+                if (exp || got) {
+                    rows.push({
+                        num: String(q),
+                        userAns: got || '—',
+                        correctAns: exp,
+                        isCorrect: exp ? (got === exp) : Boolean(got)
+                    });
+                }
+            }
+
+            for (let q = 36; q <= 45; q++) {
+                ['a', 'b'].forEach(sub => {
+                    const exp = (pairKeys[q]?.[sub] || '').trim();
+                    const got = (uPairMap[q]?.[sub] || '').trim();
+                    if (exp || got) {
+                        rows.push({
+                            num: `${q}(${sub})`,
+                            userAns: got || '—',
+                            correctAns: exp,
+                            isCorrect: exp ? (got.toLowerCase() === exp.toLowerCase()) : Boolean(got)
+                        });
+                    }
+                });
+            }
+
+            if (rows.length > 0) return rows;
+
+            const countToShow = Math.min(Math.max(totalQ, rawCorrect), 45);
+            for (let i = 1; i <= countToShow; i++) {
+                const isOk = i <= rawCorrect;
+                rows.push({
+                    num: String(i),
+                    userAns: isOk ? 'A' : 'B',
+                    correctAns: '',
+                    isCorrect: isOk
+                });
+            }
+            return rows;
+        }
+
+        function saveStudentTestSubmission(testObj, userAnswersMap, questionsDetail, correctCount, totalCount) {
+            const nowStr = new Date().toLocaleString('uz-UZ');
+            const pct = totalCount > 0 ? Math.round((correctCount / totalCount) * 100) : 0;
+            const scaleBall = Number(((pct / 100) * 75).toFixed(1));
+            const lvl = testObj.kind === 'sinov'
+                ? 'SINOV'
+                : (pct >= 85 ? 'A+' : pct >= 70 ? 'A' : pct >= 55 ? 'B+' : pct >= 45 ? 'B' : 'NC');
+
+            const endMs = computeTestEndMs(testObj);
+            const endAtIso = !Number.isNaN(endMs) ? new Date(endMs).toISOString() : '';
+
+            const submittedEntry = {
+                id: `sub_${testObj.id}_${currentUser.id}`,
+                user_id: currentUser.id,
+                studentName: currentUser.name,
+                test_id: testObj.id,
+                test_name: testObj.name || 'Mock Test',
+                testKind: testObj.kind || 'mock',
+                date: nowStr,
+                raw_score: correctCount,
+                total: totalCount,
+                scale: scaleBall,
+                level: lvl,
+                start_at: testObj.startAt || '',
+                end_at: endAtIso,
+                duration_min: testObj.durationMin || testObj.time || 60,
+                user_answers: userAnswersMap,
+                questions_detail: questionsDetail
+            };
+
+            const existing = readStorageArray(STORAGE_KEY_STUDENT_RESULTS).filter(item =>
+                !(String(item.test_name || '').trim().toLowerCase() === String(submittedEntry.test_name).trim().toLowerCase() &&
+                  Number(item.user_id) === Number(currentUser.id))
+            );
+            existing.push(submittedEntry);
+            writeStorageArray(STORAGE_KEY_STUDENT_RESULTS, existing);
+
+            if (tg && typeof tg.sendData === 'function') {
+                try {
+                    tg.sendData(JSON.stringify({
+                        action: 'submit_test_result',
+                        user_id: currentUser.id,
+                        student_name: currentUser.name,
+                        test_id: testObj.id,
+                        test_name: submittedEntry.test_name,
+                        raw_score: correctCount,
+                        total: totalCount,
+                        scale: scaleBall,
+                        level: lvl
+                    }));
+                } catch (_) {}
+            }
+
+            return submittedEntry;
+        }
+
+        function openTestById(testId) {
+            const all = [...cachedTests, ...getLocalAdminTestsNormalized()];
+            const testObj = all.find(t => String(t.id) === String(testId));
+            if (!testObj) {
+                window.location.href = `/test?id=${encodeURIComponent(testId)}`;
+                return;
+            }
+
+            const sched = getTestScheduleInfo(testObj.startAt, testObj.durationMin, testObj.endAt);
+            if (!sched.canStart) {
+                return;
+            }
+
+            activeRunnerTest = testObj;
+            const totalQ = Number(testObj.count || 20);
+            const keys = testObj.answers || {};
+
+            document.getElementById('runner-title').textContent = testObj.name || 'Test';
+            document.getElementById('runner-meta').textContent = `${totalQ} savol • ${Number(testObj.time || 30)} daqiqa`;
+
+            const body = document.getElementById('runner-questions-body');
+            const options = ['A', 'B', 'C', 'D'];
+            const itemsHtml = [];
+
+            for (let q = 1; q <= totalQ; q++) {
+                const exp = keys[q] ? String(keys[q]).toUpperCase() : '';
+                itemsHtml.push(`
+                    <div class="bg-white rounded-2xl p-3.5 border border-slate-100 shadow-2xs space-y-2">
+                        <div class="flex items-center justify-between">
+                            <span class="font-extrabold text-slate-800">${q}-savol</span>
+                            ${exp ? `<span class="text-[10px] font-bold text-indigo-600 bg-indigo-50 px-2 py-0.5 rounded">Kalit mavjud</span>` : ''}
+                        </div>
+                        <div class="grid grid-cols-4 gap-2">
+                            ${options.map(opt => `
+                                <label class="cursor-pointer">
+                                    <input type="radio" name="runner_q_${q}" value="${opt}" class="peer sr-only">
+                                    <div class="py-2 rounded-xl border border-slate-200 text-center font-extrabold text-slate-700 peer-checked:bg-indigo-600 peer-checked:text-white peer-checked:border-indigo-600 transition">
+                                        ${opt}
+                                    </div>
+                                </label>
+                            `).join('')}
+                        </div>
+                    </div>
+                `);
+            }
+
+            body.innerHTML = itemsHtml.join('');
+            document.getElementById('test-runner-modal').classList.remove('hidden');
+        }
+
+        function closeTestRunnerModal() {
+            activeRunnerTest = null;
+            document.getElementById('test-runner-modal').classList.add('hidden');
+        }
+
+        function submitRunnerAnswers() {
+            if (!activeRunnerTest) return;
+            const testObj = activeRunnerTest;
+            const totalQ = Number(testObj.count || 20);
+            const keys = testObj.answers || {};
+            const userAnswersMap = {};
+            const questionsDetail = [];
+            let correctCount = 0;
+
+            for (let q = 1; q <= totalQ; q++) {
+                const checked = document.querySelector(`input[name="runner_q_${q}"]:checked`);
+                const chosen = checked ? String(checked.value).toUpperCase() : '';
+                userAnswersMap[q] = chosen || '—';
+
+                const expected = keys[q] ? String(keys[q]).toUpperCase() : '';
+                const isOk = expected ? (chosen === expected) : Boolean(chosen);
+                if (isOk) correctCount++;
+
+                questionsDetail.push({
+                    number: String(q),
+                    user_answer: chosen || '—',
+                    correct_answer: expected || (isOk ? (chosen || '—') : '—'),
+                    is_correct: isOk
+                });
+            }
+
+            saveStudentTestSubmission(testObj, userAnswersMap, questionsDetail, correctCount, totalQ);
+            closeTestRunnerModal();
+            showSavedToast('Muvaffaqiyatli saqlandi');
+            loadTests();
+            loadMonitoring();
+            loadStatistics();
+        }
+
+        async function fetchMyResults() {
+            const results = [];
+            const seenTitles = new Set();
+
+            const localStudentSubs = readStorageArray(STORAGE_KEY_STUDENT_RESULTS).filter(item =>
+                Number(item.user_id) === Number(currentUser.id) ||
+                String(item.studentName || '').trim().toLowerCase() === String(currentUser.name || '').trim().toLowerCase()
+            );
+            localStudentSubs.forEach(item => {
+                const key = String(item.test_name || '').trim().toLowerCase();
+                if (key) seenTitles.add(key);
+                results.push(item);
+            });
+
+            try {
+                const r = await fetch(`/api/results/me?user_id=${encodeURIComponent(currentUser.id)}`);
+                if (r.ok) {
+                    const data = await r.json();
+                    if (Array.isArray(data)) {
+                        data.forEach(item => {
+                            const key = String(item.test_name || '').trim().toLowerCase();
+                            if (!seenTitles.has(key)) {
+                                if (key) seenTitles.add(key);
+                                results.push(item);
+                            }
+                        });
+                    }
+                }
+            } catch (_) {}
+
+            const uname = (currentUser.name || '').trim().toLowerCase();
+            const manualItems = readStorageArray(STORAGE_KEY_MANUAL_RESULTS).filter(m =>
+                String(m.studentName || '').trim().toLowerCase() === uname
+            );
+            manualItems.forEach(m => {
+                const title = m.testTitle || 'Mock Test';
+                const key = title.trim().toLowerCase();
+                if (seenTitles.has(key)) return;
+                seenTitles.add(key);
+                results.push({
+                    test_name: title,
+                    testKind: m.testKind || 'mock',
+                    date: m.savedAt || '',
+                    raw_score: m.correct ?? 0,
+                    total: m.compared ?? m.totalQuestions ?? 45,
+                    scale: m.testKind === 'sinov' ? (m.correct ?? 0) : (m.ball ?? 0),
+                    level: m.testKind === 'sinov' ? 'SINOV' : (m.certificate || 'NC'),
+                    user_answers: m.testKind === 'sinov' ? (m.sinovChoices || {}) : (m.gridChoices || {}),
+                    user_pairs: m.gridPairs || {}
+                });
+            });
+
+            cachedResults = results;
+            return cachedResults;
+        }
+
+        async function fetchActiveTests() {
+            let apiList = [];
+            try {
+                const r = await fetch('/api/tests/active');
+                if (r.ok) {
+                    const raw = await r.json();
+                    apiList = Array.isArray(raw) ? raw : (Array.isArray(raw.tests) ? raw.tests : []);
+                }
+            } catch (_) {}
+
+            const localList = getLocalAdminTestsNormalized();
+            const merged = [...apiList];
+            const existingNames = new Set(apiList.map(t => String(t.name || t.title || '').trim().toLowerCase()));
+            localList.forEach(lt => {
+                const key = String(lt.name || '').trim().toLowerCase();
+                if (!existingNames.has(key)) {
+                    existingNames.add(key);
+                    merged.push(lt);
+                }
+            });
+
+            cachedTests = merged.map((t, idx) => ({
+                ...t,
+                id: t.id ?? `test_${idx + 1}`,
+                name: t.name || t.title || 'Test'
+            }));
+            return cachedTests;
+        }
+
+        async function loadTests() {
+            const box = document.getElementById('active-tests-list');
+            try {
+                const [tests, results] = await Promise.all([
+                    fetchActiveTests(),
+                    fetchMyResults().catch(() => [])
+                ]);
+
+                if (!tests.length) {
+                    box.innerHTML = `
+                        <div class="bg-white rounded-2xl p-8 text-center border border-slate-100 shadow-xs">
+                            <div class="text-3xl mb-2">📭</div>
+                            <div class="font-bold text-slate-700 text-sm">Hozircha faol testlar yo‘q</div>
+                            <div class="text-xs text-slate-400 mt-1">Yangi test e’lon qilinganda shu yerda ko‘rinadi</div>
+                        </div>
+                    `;
+                    return;
+                }
+
+                const submittedMap = new Map();
+                results.forEach(item => {
+                    const key = String(item.test_name || '').trim().toLowerCase();
+                    if (key && !submittedMap.has(key)) {
+                        submittedMap.set(key, item);
+                    }
+                });
+
+                box.innerHTML = tests.map(t => {
+                    const doneItem = submittedMap.get(String(t.name || '').trim().toLowerCase());
+                    const count = Number(t.count || 45);
+                    const mins = Number(t.time || 60);
+                    const sched = getTestScheduleInfo(t.startAt, t.durationMin, t.endAt);
+                    const cardClick = sched.canStart ? `onclick="openTestById('${escapeHtml(String(t.id))}')"` : '';
+                    const cardCursor = sched.canStart ? 'hover:border-indigo-200 active:scale-[0.99] cursor-pointer' : 'opacity-90';
+
+                    return `
+                        <div ${cardClick} class="bg-white rounded-2xl p-5 border border-slate-100 shadow-xs ${cardCursor} transition">
+                            <div class="flex items-start justify-between gap-3">
+                                <div class="min-w-0">
+                                    <h3 class="font-extrabold text-slate-900 text-base sm:text-lg truncate">${escapeHtml(t.name)}</h3>
+                                    <div class="text-xs font-medium text-slate-500 mt-1">
+                                        ${count} savol • ${mins} daqiqa${sched.countdown ? ` • <span class="font-bold text-indigo-600">${escapeHtml(sched.countdown)}</span>` : ''}
+                                    </div>
+                                    <div class="mt-3 flex flex-wrap items-center gap-2">
+                                        ${sched.canStart ? `
+                                            <button type="button" onclick="event.stopPropagation(); openTestById('${escapeHtml(String(t.id))}')" class="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-bold bg-indigo-50 hover:bg-indigo-100 text-indigo-600 transition">
+                                                ▶ Boshlash
+                                            </button>
+                                        ` : ''}
+                                        ${doneItem ? `
+                                            <span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-bold bg-emerald-50 text-emerald-600">
+                                                ✓ Topshirilgan (${escapeHtml(doneItem.scale ?? 0)} ball)
+                                            </span>
+                                        ` : ''}
+                                    </div>
+                                </div>
+                                <div class="text-right shrink-0">
+                                    ${doneItem ? `
+                                        <div class="text-emerald-600 font-extrabold text-sm">✓ Topshirildi</div>
+                                        <div class="text-xs font-semibold text-slate-400 mt-0.5">Rash: ${escapeHtml(doneItem.scale ?? 0)}</div>
+                                    ` : `
+                                        <span class="inline-block text-xs font-bold px-2.5 py-1 rounded-lg ${sched.badgeClass}">
+                                            ${escapeHtml(sched.statusLabel)}
+                                        </span>
+                                    `}
+                                </div>
+                            </div>
+                        </div>
+                    `;
+                }).join('');
+            } catch (_) {
+                box.innerHTML = `
+                    <div class="bg-rose-50 text-rose-600 rounded-2xl p-5 text-center text-sm font-semibold border border-rose-100">
+                        Testlarni yuklashda xatolik yuz berdi
+                    </div>
+                `;
+            }
+        }
+
+        async function loadMonitoring() {
+            const list = document.getElementById('my-results-list');
+            const badge = document.getElementById('results-count-badge');
+            try {
+                await fetchActiveTests().catch(() => []);
+                const res = await fetchMyResults();
+                badge.textContent = `${res.length} ta`;
+
+                if (!res.length) {
+                    list.innerHTML = `
+                        <div class="bg-white rounded-2xl p-8 text-center border border-slate-100">
+                            <div class="text-3xl mb-2">📝</div>
+                            <div class="font-bold text-slate-700 text-sm">Siz hali test topshirmagansiz</div>
+                            <div class="text-xs text-slate-400 mt-1">Topshirilgan testlar natijalari vaqt tugagach shu yerda ko‘rinadi</div>
+                        </div>
+                    `;
+                    return;
+                }
+
+                list.innerHTML = res.map((r, idx) => {
+                    const raw = Number(r.raw_score ?? 0);
+                    const total = Number(r.total ?? 45);
+                    const pct = total > 0 ? Math.min(100, Math.max(0, Math.round((raw / total) * 100))) : Math.min(100, Math.max(0, Math.round((Number(r.scale || 0) / 75) * 100)));
+                    const lvl = r.level || 'NC';
+                    const unlock = getReviewUnlockStatus(r);
+
+                    const actionBtnHtml = unlock.unlocked
+                        ? `<button type="button" onclick="openResultModal(${idx})" class="mt-3 bg-[#4f6ef7] hover:bg-indigo-600 active:scale-95 transition text-white text-xs font-bold px-3.5 py-2 rounded-xl shadow-xs">
+                                Xatolarni Ko'rish
+                           </button>`
+                        : `<button type="button" onclick="openResultModal(${idx})" class="mt-3 bg-amber-100 text-amber-800 hover:bg-amber-200/80 transition text-xs font-bold px-3.5 py-2 rounded-xl" title="Testning belgilangan vaqti tugagach ochiladi">
+                                🔒 Vaqt tugagach ochiladi
+                           </button>`;
+
+                    return `
+                        <div class="bg-white rounded-2xl p-5 border border-slate-100 shadow-xs">
+                            <div class="flex items-start justify-between gap-3">
+                                <div class="min-w-0">
+                                    <h3 class="font-extrabold text-slate-900 text-base truncate">${escapeHtml(r.test_name || 'Mock Test')}</h3>
+                                    <div class="text-xs text-slate-400 font-medium mt-0.5">${escapeHtml(r.date || '')}</div>
+                                    <div class="flex flex-wrap items-center gap-2 mt-2.5">
+                                        <span class="text-xs font-bold text-purple-600">🎯 Rash: ${escapeHtml(r.scale ?? 0)}</span>
+                                        <span class="px-2.5 py-0.5 rounded-lg text-xs font-extrabold ${levelBadgeClass(lvl)}">${escapeHtml(lvl)}</span>
+                                    </div>
+                                    ${!unlock.unlocked ? `
+                                        <div class="text-[11px] font-semibold text-amber-700 bg-amber-50 border border-amber-200/80 rounded-lg px-2.5 py-1 mt-2 inline-block">
+                                            ⏳ ${escapeHtml(unlock.remainingText)} qoldi
+                                        </div>
+                                    ` : `
+                                        <div class="text-[11px] font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200/80 rounded-lg px-2.5 py-1 mt-2 inline-block">
+                                            ✓ Yakunlangan • Natija monitoringda ochiq
+                                        </div>
+                                    `}
+                                </div>
+                                <div class="text-right shrink-0">
+                                    <div class="text-xl font-black text-rose-500 leading-none">
+                                        ${raw}<span class="text-sm font-bold text-slate-400">/${total}</span>
+                                    </div>
+                                    ${actionBtnHtml}
+                                </div>
+                            </div>
+                            <div class="mt-4 h-2 w-full bg-slate-100 rounded-full overflow-hidden">
+                                <div class="h-full ${barColorClass(pct)} rounded-full transition-all duration-500" style="width: ${pct}%"></div>
+                            </div>
+                        </div>
+                    `;
+                }).join('');
+            } catch (_) {
+                list.innerHTML = `
+                    <div class="bg-rose-50 text-rose-600 rounded-2xl p-5 text-center text-sm font-semibold">
+                        Natijalarni yuklashda xatolik yuz berdi
+                    </div>
+                `;
+            }
+        }
+
+        function setModalFilterMode(mode) {
+            activeModalFilter = mode;
+            renderResultModalContent();
+        }
+
+        function openResultModal(index) {
+            activeModalResultIdx = index;
+            activeModalFilter = 'all';
+            renderResultModalContent();
+            document.getElementById('mistakes-modal').classList.remove('hidden');
+        }
+
+        function renderResultModalContent() {
+            const item = cachedResults[activeModalResultIdx];
+            if (!item) return;
+
+            const unlock = getReviewUnlockStatus(item);
+            document.getElementById('modal-test-title').textContent = item.test_name || 'Mock Test';
+            document.getElementById('modal-test-sub').textContent = `${item.date || 'Sana ko‘rsatilmagan'}`;
+
+            const body = document.getElementById('modal-details-body');
+
+            if (!unlock.unlocked) {
+                body.innerHTML = `
+                    <div class="bg-white rounded-2xl p-6 text-center border border-amber-200 shadow-2xs space-y-3">
+                        <div class="w-12 h-12 rounded-2xl bg-amber-100 text-amber-700 flex items-center justify-center text-xl mx-auto font-black">
+                            🔒
+                        </div>
+                        <div class="font-extrabold text-slate-900 text-base">
+                            Xatolarni ko‘rish hali ochilmagan
+                        </div>
+                        <p class="text-xs text-slate-500 leading-relaxed">
+                            To‘g‘ri va noto‘g‘ri javoblar tahlili testning belgilangan vaqti tugagach ochiladi.
+                        </p>
+                        <div class="bg-amber-50 border border-amber-200/80 rounded-xl p-3 text-xs font-bold text-amber-800 space-y-1">
+                            <div>⏳ Qolgan vaqt: ${escapeHtml(unlock.remainingText)}</div>
+                            ${unlock.endFormatted ? `<div class="text-[11px] font-semibold text-amber-700">Tugash vaqti: ${escapeHtml(unlock.endFormatted)}</div>` : ''}
+                        </div>
+                        <button type="button" onclick="closeMistakesModal()" class="w-full py-2.5 rounded-xl bg-slate-900 text-white font-bold text-xs">
+                            Tushunarli
+                        </button>
+                    </div>
+                `;
+                return;
+            }
+
+            const raw = Number(item.raw_score ?? 0);
+            const total = Number(item.total ?? 45);
+            const pct = total > 0 ? Math.min(100, Math.max(0, Math.round((raw / total) * 100))) : 0;
+            const scaleVal = Number(item.scale ?? 0).toFixed(2);
+            const lvl = item.level || 'NC';
+            const rows = buildAnswerRowsForResult(item);
+            const wrongCount = rows.filter(r => !r.isCorrect).length;
+            const visibleRows = activeModalFilter === 'wrong' ? rows.filter(r => !r.isCorrect) : rows;
+
+            const scoreColor = pct >= 70 ? 'text-emerald-600' : (pct >= 45 ? 'text-amber-500' : 'text-[#e11d48]');
+            const barColor = pct >= 70 ? 'bg-emerald-500' : (pct >= 45 ? 'bg-amber-500' : 'bg-[#e11d48]');
+
+            body.innerHTML = `
+                <div class="bg-white rounded-2xl p-5 text-center border border-slate-100 shadow-2xs">
+                    <div class="text-4xl font-black ${scoreColor} leading-none">${raw}</div>
+                    <div class="text-xs font-bold text-slate-400 mt-1.5">/ ${total} ball (${pct}%)</div>
+                    <div class="mt-3.5 h-2 w-full bg-slate-100 rounded-full overflow-hidden">
+                        <div class="h-full ${barColor} rounded-full" style="width: ${pct}%"></div>
+                    </div>
+                </div>
+
+                <div class="bg-white rounded-2xl p-4 border border-indigo-100/80 shadow-2xs space-y-2.5">
+                    <div class="text-[11px] font-extrabold uppercase tracking-wider text-indigo-700 flex items-center gap-1.5">
+                        <span>🎯</span>
+                        <span>RASH MODELI BO'YICHA BAHOLASH</span>
+                    </div>
+                    <div class="flex items-center justify-center gap-4 py-1">
+                        <div>
+                            <div class="text-3xl font-black text-indigo-700 leading-none">${escapeHtml(scaleVal)}</div>
+                            <div class="text-[11px] font-semibold text-slate-400 mt-1">Rash ball</div>
+                        </div>
+                        <div class="px-3 py-1.5 rounded-xl text-base font-black ${levelBadgeClass(lvl)}">
+                            ${escapeHtml(lvl)}
+                        </div>
+                    </div>
+                    <div class="text-[11px] text-slate-400 text-center pt-1 border-t border-slate-100">
+                        Hisoblangan sana: ${escapeHtml(item.date || '—')}
+                    </div>
+                </div>
+
+                <div class="bg-white rounded-2xl p-1.5 border border-slate-100 grid grid-cols-2 gap-1.5 shadow-2xs">
+                    <button
+                        type="button"
+                        onclick="setModalFilterMode('all')"
+                        class="filter-pill ${activeModalFilter === 'all' ? 'active' : 'text-slate-600'} py-2 px-3 rounded-xl border border-transparent text-xs font-bold transition"
+                    >
+                        Hammasi (${rows.length})
+                    </button>
+                    <button
+                        type="button"
+                        onclick="setModalFilterMode('wrong')"
+                        class="filter-pill ${activeModalFilter === 'wrong' ? 'active' : 'text-slate-600'} py-2 px-3 rounded-xl border border-transparent text-xs font-bold transition flex items-center justify-center gap-1"
+                    >
+                        <span class="text-rose-500">✕</span>
+                        <span>Faqat xatolarim (${wrongCount})</span>
+                    </button>
+                </div>
+
+                <div class="bg-white rounded-2xl border border-slate-100 shadow-2xs overflow-hidden">
+                    <div class="px-4 py-3 border-b border-slate-100 font-extrabold text-indigo-700 text-sm">
+                        Savollar Tahlili
+                    </div>
+                    <div class="overflow-x-auto">
+                        <table class="w-full text-left border-collapse">
+                            <thead>
+                                <tr class="bg-indigo-50/60 text-[11px] font-extrabold text-indigo-700 border-b border-slate-100">
+                                    <th class="py-2.5 px-3">#</th>
+                                    <th class="py-2.5 px-3">Sizning javob</th>
+                                    <th class="py-2.5 px-3">To'g'ri javob</th>
+                                    <th class="py-2.5 px-3 text-right">Natija</th>
+                                </tr>
+                            </thead>
+                            <tbody class="divide-y divide-slate-100 text-xs">
+                                ${visibleRows.length ? visibleRows.map(r => {
+                                    const rowBg = r.isCorrect ? 'bg-emerald-50/45' : 'bg-rose-50/55';
+                                    const ansColor = r.isCorrect ? 'text-emerald-700' : 'text-rose-600';
+                                    const iconHtml = r.isCorrect
+                                        ? `<span class="inline-flex items-center justify-center w-5 h-5 rounded bg-emerald-500 text-white text-[11px] font-bold">✓</span>`
+                                        : `<span class="text-rose-500 font-black text-sm">✕</span>`;
+                                    return `
+                                        <tr class="${rowBg}">
+                                            <td class="py-2.5 px-3 font-bold text-slate-700">${escapeHtml(r.num)}</td>
+                                            <td class="py-2.5 px-3 font-extrabold ${ansColor}">${escapeHtml(r.userAns)}</td>
+                                            <td class="py-2.5 px-3 font-bold text-slate-700">${escapeHtml(r.correctAns || (r.isCorrect ? r.userAns : '—'))}</td>
+                                            <td class="py-2.5 px-3 text-right">${iconHtml}</td>
+                                        </tr>
+                                    `;
+                                }).join('') : `
+                                    <tr>
+                                        <td colspan="4" class="py-6 text-center text-slate-400 font-medium">
+                                            ${activeModalFilter === 'wrong' ? 'Xato javoblar topilmadi!' : 'Savollar ma’lumoti mavjud emas'}
+                                        </td>
+                                    </tr>
+                                `}
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            `;
+        }
+
+        function closeMistakesModal() {
+            document.getElementById('mistakes-modal').classList.add('hidden');
+        }
+
+        function getFileHref(fileObj) {
+            return fileObj?.dataUrl || fileObj?.url || fileObj?.fileUrl || fileObj?.href || '';
+        }
+
+        function triggerDownloadFile(fileIdx) {
+            const f = cachedPreviewFiles[fileIdx];
+            if (!f) return;
+            const openMs = f.openAt ? new Date(f.openAt).getTime() : NaN;
+            if (!Number.isNaN(openMs) && Date.now() < openMs) return;
+
+            const href = getFileHref(f);
+            const filename = f.name || 'test-fayl';
+            if (href) {
+                const a = document.createElement('a');
+                a.href = href;
+                a.download = filename;
+                a.target = '_blank';
+                a.rel = 'noopener noreferrer';
+                document.body.appendChild(a);
+                a.click();
+                a.remove();
+            } else {
+                const blob = new Blob(
+                    [`Fayl nomi: ${filename}\nTuri: ${f.ext || 'FAYL'}`],
+                    { type: 'text/plain;charset=utf-8' }
+                );
+                const blobUrl = URL.createObjectURL(blob);
+                const a = document.createElement('a');
+                a.href = blobUrl;
+                a.download = `${filename}.txt`;
+                document.body.appendChild(a);
+                a.click();
+                a.remove();
+                setTimeout(() => URL.revokeObjectURL(blobUrl), 1500);
+            }
+        }
+
+        function renderPreviewFilesForStudent() {
+            const sec = document.getElementById('preview-files-section');
+            if (!sec) return;
+            const files = readStorageArray(STORAGE_KEY_PREVIEW_FILES);
+            cachedPreviewFiles = files;
+
+            if (!files.length) {
+                sec.innerHTML = `
+                    <div class="text-center text-slate-400 text-sm font-medium py-6">
+                        Hozircha yuklangan fayllar mavjud emas
+                    </div>
+                `;
+                return;
+            }
+
+            const now = Date.now();
+            sec.innerHTML = files.map((f, idx) => {
+                const openMs = f.openAt ? new Date(f.openAt).getTime() : NaN;
+                const hasOpenTime = !Number.isNaN(openMs);
+                const isLocked = hasOpenTime && now < openMs;
+
+                if (isLocked) {
+                    return `
+                        <div class="rounded-xl p-4 border border-amber-200 bg-amber-50/60 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
+                            <div class="min-w-0">
+                                <div class="font-extrabold text-slate-800 truncate">
+                                    ${escapeHtml(f.name)}
+                                    <span class="text-[10px] px-2 py-0.5 rounded bg-white border border-amber-200 text-amber-800 ml-1">${escapeHtml(f.ext || 'FAYL')}</span>
+                                </div>
+                                <div class="text-[11px] text-amber-800 font-semibold mt-1">
+                                    🔒 Ochilish vaqti: ${escapeHtml(new Date(openMs).toLocaleString('uz-UZ'))} • <b>${escapeHtml(formatRemainingDuration(openMs - now))} qoldi</b>
+                                </div>
+                            </div>
+                            <span class="px-3 py-1.5 rounded-xl bg-amber-100 text-amber-800 font-bold text-[11px] shrink-0 self-start sm:self-auto">
+                                Vaqti kelganda ochiladi
+                            </span>
+                        </div>
+                    `;
+                }
+
+                return `
+                    <div class="rounded-xl p-4 border border-emerald-200 bg-emerald-50/40 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
+                        <div class="min-w-0">
+                            <div class="font-extrabold text-slate-900 truncate">
+                                ${escapeHtml(f.name)}
+                                <span class="text-[10px] px-2 py-0.5 rounded bg-white border border-emerald-200 text-emerald-700 ml-1">${escapeHtml(f.ext || 'FAYL')}</span>
+                            </div>
+                            <div class="text-[11px] text-emerald-700 font-semibold mt-0.5">✓ Ochiq — yuklab olish mumkin</div>
+                        </div>
+                        <button type="button" onclick="triggerDownloadFile(${idx})" class="px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-[11px] shrink-0 self-start sm:self-auto transition">
+                            Yuklab olish
+                        </button>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        async function loadPreview() {
+            renderPreviewFilesForStudent();
+        }
+
+        function renderStatisticsCharts(labels, pctValues, distCounts) {
+            const dynCanvas = document.getElementById('dynamicsChart');
+            if (dynCanvas && typeof Chart !== 'undefined') {
+                if (dynChart) dynChart.destroy();
+                dynChart = new Chart(dynCanvas.getContext('2d'), {
+                    type: 'line',
+                    data: {
+                        labels: labels.length ? labels : ['Mock 1'],
+                        datasets: [{
+                            label: 'Natija (%)',
+                            data: pctValues.length ? pctValues : [0],
+                            borderColor: '#4f6ef7',
+                            backgroundColor: 'rgba(79, 110, 247, 0.12)',
+                            fill: false,
+                            tension: 0.25,
+                            pointRadius: 4,
+                            pointBackgroundColor: '#4f6ef7'
+                        }]
+                    },
+                    options: {
+                        responsive: true,
+                        maintainAspectRatio: false,
+                        plugins: { legend: { display: false } },
+                        scales: {
+                            y: {
+                                min: 0,
+                                max: 100,
+                                ticks: {
+                                    stepSize: 25,
+                                    callback: v => v + '%'
+                                }
+                            }
+                        }
+                    }
+                });
+            }
+
+            const donutCanvas = document.getElementById('donutChart');
+            if (donutCanvas && typeof Chart !== 'undefined') {
+                if (donutChartObj) donutChartObj.destroy();
+                const vals = [distCounts.a, distCounts.b, distCounts.c, distCounts.low];
+                const hasAny = vals.some(v => v > 0);
+                donutChartObj = new Chart(donutCanvas.getContext('2d'), {
+                    type: 'doughnut',
+                    data: {
+                        labels: ["A'lo", 'Yaxshi', 'Qoniqarli', 'Yomon'],
+                        datasets: [{
+                            data: hasAny ? vals : [1],
+                            backgroundColor: hasAny ? ['#10b981', '#22c55e', '#d97706', '#dc2626'] : ['#e2e8f0'],
+                            borderWidth: 0
+                        }]
+                    },
+                    options: {
+                        responsive: true,
+                        maintainAspectRatio: false,
+                        cutout: '66%',
+                        plugins: { legend: { display: false }, tooltip: { enabled: hasAny } }
+                    }
+                });
+            }
+        }
+
+        function calcResultPercent(r) {
+            const raw = Number(r.raw_score ?? 0);
+            const total = Number(r.total ?? 55);
+            if (total > 0 && r.raw_score !== undefined) {
+                return Math.min(100, Math.max(0, Math.round((raw / total) * 100)));
+            }
+            return Math.min(100, Math.max(0, Math.round((Number(r.scale || 0) / 75) * 100)));
+        }
+
+        async function loadStatistics() {
+            try {
+                const [allResults, allTests] = await Promise.all([
+                    fetchMyResults().catch(() => []),
+                    fetchActiveTests().catch(() => [])
+                ]);
+
+                const mockResults = allResults.filter(isMockOnlyResult);
+                const mockTests = allTests.filter(isMockOnlyTest);
+
+                const submittedByTitle = new Map();
+                mockResults.forEach(r => {
+                    const key = String(r.test_name || '').trim().toLowerCase();
+                    if (key && !submittedByTitle.has(key)) {
+                        submittedByTitle.set(key, r);
+                    }
+                });
+
+                const mergedMockTests = [];
+                const seenKeys = new Set();
+
+                mockResults.forEach(r => {
+                    const title = r.test_name || 'Mock Test';
+                    const key = title.trim().toLowerCase();
+                    if (!seenKeys.has(key)) {
+                        seenKeys.add(key);
+                        mergedMockTests.push({ name: title, result: r });
+                    }
+                });
+
+                mockTests.forEach(t => {
+                    const title = t.name || 'Mock Test';
+                    const key = title.trim().toLowerCase();
+                    if (!seenKeys.has(key)) {
+                        seenKeys.add(key);
+                        mergedMockTests.push({ name: title, result: submittedByTitle.get(key) || null });
+                    }
+                });
+
+                const doneCount = mockResults.length;
+                const totalTestsCount = Math.max(mergedMockTests.length, doneCount);
+                const missedCount = Math.max(0, totalTestsCount - doneCount);
+
+                const pctList = mockResults.map(calcResultPercent);
+                const avgPct = pctList.length
+                    ? Math.round(pctList.reduce((a, b) => a + b, 0) / pctList.length)
+                    : 0;
+
+                document.getElementById('k-total').textContent = totalTestsCount;
+                document.getElementById('k-done').textContent = doneCount;
+                document.getElementById('k-missed').textContent = missedCount;
+                document.getElementById('k-avg').textContent = `${avgPct}%`;
+
+                const trendEl = document.getElementById('trend-summary');
+                if (pctList.length >= 2) {
+                    const diff = pctList[pctList.length - 1] - pctList[0];
+                    const arrow = diff >= 0 ? '▲' : '▼';
+                    const sign = diff >= 0 ? `+${diff}%` : `${diff}%`;
+                    const cls = diff >= 0 ? 'text-emerald-600 font-extrabold' : 'text-rose-600 font-extrabold';
+                    trendEl.innerHTML = `Birinchi testdan beri: <span class="${cls}">${arrow} ${sign}</span>`;
+                } else {
+                    trendEl.innerHTML = `Birinchi testdan beri: <span class="text-slate-400">ma'lumot yetarli emas</span>`;
+                }
+
+                const barsBox = document.getElementById('percent-bars');
+                if (!mockResults.length) {
+                    barsBox.innerHTML = `<div class="text-xs text-slate-400 text-center py-4">Hali mock test natijalari yo‘q</div>`;
+                } else {
+                    barsBox.innerHTML = mockResults.map((r, idx) => {
+                        const raw = Number(r.raw_score ?? 0);
+                        const total = Number(r.total ?? 55);
+                        const pct = pctList[idx] ?? 0;
+                        const txtColor = scoreTextColorClass(pct);
+                        const fillBg = barColorClass(pct);
+                        return `
+                            <div class="space-y-1.5">
+                                <div class="flex items-center justify-between text-xs font-extrabold">
+                                    <span class="text-slate-800 truncate pr-2">${escapeHtml(r.test_name || 'Mock Test')}</span>
+                                    <span class="${txtColor} shrink-0">${raw}/${total} (${pct}%)</span>
+                                </div>
+                                <div class="h-2.5 w-full bg-slate-100 rounded-full overflow-hidden">
+                                    <div class="h-full ${fillBg} rounded-full transition-all duration-500" style="width: ${pct}%"></div>
+                                </div>
+                            </div>
+                        `;
+                    }).join('');
+                }
+
+                const tbody = document.getElementById('all-tests-tbody');
+                if (!mergedMockTests.length) {
+                    tbody.innerHTML = `<tr><td colspan="4" class="py-6 text-center text-xs text-slate-400">Mock testlar topilmadi</td></tr>`;
+                } else {
+                    tbody.innerHTML = mergedMockTests.map(entry => {
+                        const r = entry.result;
+                        if (r) {
+                            const raw = Number(r.raw_score ?? 0);
+                            const total = Number(r.total ?? 55);
+                            const pct = calcResultPercent(r);
+                            const lvl = r.level || 'NC';
+                            const scoreClr = scoreTextColorClass(pct);
+                            const dotClr = statusDotColorClass(pct);
+                            const shortDate = (r.date || '').split(' ')[0] || 'Topshirildi';
+                            return `
+                                <tr>
+                                    <td class="py-3 pr-2">
+                                        <div class="font-extrabold text-slate-900 text-xs sm:text-sm">${escapeHtml(entry.name)}</div>
+                                        <div class="text-[11px] font-medium text-slate-400 mt-0.5">${escapeHtml(shortDate)}</div>
+                                    </td>
+                                    <td class="py-3 px-2">
+                                        <div class="font-extrabold text-xs sm:text-sm ${scoreClr}">${raw}/${total}</div>
+                                        <div class="text-[11px] font-bold ${scoreClr}">${pct}%</div>
+                                    </td>
+                                    <td class="py-3 px-2">
+                                        <div class="font-extrabold text-xs sm:text-sm text-indigo-700">${escapeHtml(r.scale ?? 0)}</div>
+                                        <span class="inline-block mt-0.5 px-2 py-0.5 rounded-md text-[10px] font-extrabold ${levelBadgeClass(lvl)}">${escapeHtml(lvl)}</span>
+                                    </td>
+                                    <td class="py-3 pl-2 text-right">
+                                        <span class="inline-block w-3.5 h-3.5 rounded-full ${dotClr} shadow-2xs"></span>
+                                    </td>
+                                </tr>
+                            `;
+                        }
+
+                        return `
+                            <tr>
+                                <td class="py-3 pr-2">
+                                    <div class="font-bold text-slate-400 text-xs sm:text-sm">${escapeHtml(entry.name)}</div>
+                                    <div class="text-[11px] font-medium text-slate-300 mt-0.5">Topshirilmagan</div>
+                                </td>
+                                <td class="py-3 px-2 text-slate-300 font-bold">—</td>
+                                <td class="py-3 px-2 text-slate-300 font-bold">—</td>
+                                <td class="py-3 pl-2 text-right">
+                                    <span class="inline-block w-3.5 h-3.5 rounded-full bg-slate-200"></span>
+                                </td>
+                            </tr>
+                        `;
+                    }).join('');
+                }
+
+                const dist = { a: 0, b: 0, c: 0, low: 0 };
+                pctList.forEach(p => {
+                    if (p >= 85) dist.a++;
+                    else if (p >= 70) dist.b++;
+                    else if (p >= 50) dist.c++;
+                    else dist.low++;
+                });
+
+                document.getElementById('donut-center-count').textContent = doneCount;
+                document.getElementById('dist-a').textContent = dist.a;
+                document.getElementById('dist-b').textContent = dist.b;
+                document.getElementById('dist-c').textContent = dist.c;
+                document.getElementById('dist-low').textContent = dist.low;
+
+                const labels = mockResults.map((r, i) => {
+                    if (r.date) {
+                        const d = String(r.date).split(' ')[0];
+                        return d.length >= 5 ? d.slice(0, 5) : d;
+                    }
+                    return r.test_name || `Mock ${i + 1}`;
+                });
+                renderStatisticsCharts(labels, pctList, dist);
+            } catch (_) {}
+        }
+
+        loadTests();
+        setInterval(() => {
+            if (document.getElementById('panel-preview')?.classList.contains('active')) {
+                renderPreviewFilesForStudent();
+            }
+            if (document.getElementById('panel-monitoring')?.classList.contains('active')) {
+                loadMonitoring();
+            }
+            if (document.getElementById('panel-tests')?.classList.contains('active')) {
+                loadTests();
+            }
+        }, 1000);
+    </script>
+</body>
+</html>
